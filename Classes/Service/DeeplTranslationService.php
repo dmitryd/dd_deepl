@@ -556,7 +556,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
                 // All kind of special values
                 $result = false;
             }
-            if (preg_match('/^[\d\.]+[a-z]*$/i', $fieldValue)) {
+            if (preg_match('/^(?:\d*\.)?\d+[a-z]*$/i', $fieldValue)) {
                 // Looks like '15px' or '0.1234'
                 $result = false;
             }
