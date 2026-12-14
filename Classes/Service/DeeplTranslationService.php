@@ -26,6 +26,7 @@ namespace Dmitryd\DdDeepl\Service;
 ***************************************************************/
 
 use DeepL\AppInfo;
+use DeepL\DeepLClient;
 use DeepL\DeepLException;
 use DeepL\GlossaryEntries;
 use DeepL\GlossaryInfo;
@@ -33,7 +34,6 @@ use DeepL\GlossaryLanguagePair;
 use DeepL\Language;
 use DeepL\LanguageCode;
 use DeepL\TranslateTextOptions;
-use DeepL\Translator;
 use DeepL\TranslatorOptions;
 use DeepL\Usage;
 use Dmitryd\DdDeepl\Configuration\ConfigurationFactory;
@@ -94,9 +94,9 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
     /** @var \DeepL\Language[] */
     protected array $targetLanguages = [];
 
-    protected ?Translator $translator = null;
+    protected ?DeepLClient $deeplClient = null;
 
-    protected string $translatorCacheIdentifier = '';
+    protected string $deeplClientCacheIdentifier = '';
 
     /**
      * Creates the instance of the class.
@@ -150,8 +150,8 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
     {
         $this->site = $site;
         $this->configuration = null;
-        $this->translator = null;
-        $this->translatorCacheIdentifier = '';
+        $this->deeplClient = null;
+        $this->deeplClientCacheIdentifier = '';
 
         return $this;
     }
@@ -170,11 +170,11 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
 
         if (empty($cachedSourceLanguage) || empty($cachedTargetLanguage)) {
             try {
-                $translator = $this->getTranslator();
-                $this->sourceLanguages = $translator->getSourceLanguages();
+                $deeplClient = $this->getDeeplClient();
+                $this->sourceLanguages = $deeplClient->getSourceLanguages();
                 // Prevent "too many requests": deepl does not like when we call this method one after another at once
                 sleep(1);
-                $this->targetLanguages = $translator->getTargetLanguages();
+                $this->targetLanguages = $deeplClient->getTargetLanguages();
                 $cache->set($cacheIdentifier, [$this->sourceLanguages, $this->targetLanguages], ['dd_deepl'], 24*3600);
             } catch (\Exception $exception) {
                 $this->logger?->error(
@@ -210,7 +210,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function createGlossary(string $name, string $sourceLanguageIsoCode, string $targetLanguageIsoCode, GlossaryEntries $entries): GlossaryInfo
     {
-        return $this->getTranslator()->createGlossary($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $entries);
+        return $this->getDeeplClient()->createGlossary($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $entries);
     }
 
     /**
@@ -228,7 +228,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function createGlossaryFromCsv(string $name, string $sourceLanguageIsoCode, string $targetLanguageIsoCode, string $csvContent): GlossaryInfo
     {
-        return $this->getTranslator()->createGlossaryFromCsv($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $csvContent);
+        return $this->getDeeplClient()->createGlossaryFromCsv($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $csvContent);
     }
 
     /**
@@ -242,7 +242,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function deleteGlossary(string $glossaryId): void
     {
-        $this->getTranslator()->deleteGlossary($glossaryId);
+        $this->getDeeplClient()->deleteGlossary($glossaryId);
     }
 
     /**
@@ -257,7 +257,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function getGlossary(string $glossaryId): GlossaryInfo
     {
-        return $this->getTranslator()->getGlossary($glossaryId);
+        return $this->getDeeplClient()->getGlossary($glossaryId);
     }
 
     /**
@@ -272,7 +272,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function getGlossaryEntries(string $glossaryId): array
     {
-        return $this->getTranslator()->getGlossaryEntries($glossaryId)->getEntries();
+        return $this->getDeeplClient()->getGlossaryEntries($glossaryId)->getEntries();
     }
 
     /**
@@ -286,7 +286,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function getGlossaryLanguages(): array
     {
-        return $this->getTranslator()->getGlossaryLanguages();
+        return $this->getDeeplClient()->getGlossaryLanguages();
     }
 
     /**
@@ -299,7 +299,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function getUsage(): Usage
     {
-        return $this->getTranslator()->getUsage();
+        return $this->getDeeplClient()->getUsage();
     }
 
     /**
@@ -317,7 +317,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
             if ($configuration->isConfigured()) {
                 try {
                     // Best alternative to a ping function
-                    $result = $this->getTranslator()->getUsage();
+                    $result = $this->getDeeplClient()->getUsage();
                 } catch (\Exception $exception) {
                     $this->logger?->error(
                         sprintf(
@@ -348,7 +348,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
      */
     public function listGlossaries(): array
     {
-        return $this->getTranslator()->listGlossaries();
+        return $this->getDeeplClient()->listGlossaries();
     }
 
     /**
@@ -507,7 +507,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
             }
         }
 
-        return empty($text) ? '' : $this->getTranslator()->translateText(
+        return empty($text) ? '' : $this->getDeeplClient()->translateText(
             $text,
             $sourceLanguage,
             $targetLanguage,
@@ -716,12 +716,12 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
     }
 
     /**
-     * Creates or returns the DeepL translator for the current site.
+     * Creates or returns the DeepL client for the current site.
      *
-     * @return \DeepL\Translator
+     * @return \DeepL\DeepLClient
      * @throws \DeepL\DeepLException
      */
-    protected function getTranslator(): Translator
+    protected function getDeeplClient(): DeepLClient
     {
         $configuration = $this->getConfiguration();
         if (!$configuration->isConfigured()) {
@@ -729,7 +729,7 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
         }
 
         $cacheIdentifier = md5($configuration->getCacheIdentifier() . $configuration->getApiKey());
-        if ($this->translator === null || $this->translatorCacheIdentifier !== $cacheIdentifier) {
+        if ($this->deeplClient === null || $this->deeplClientCacheIdentifier !== $cacheIdentifier) {
             $deeplOptions = array_merge(
                 [
                     TranslatorOptions::APP_INFO => new AppInfo('dmitryd/dd-deepl', ExtensionManagementUtility::getExtensionVersion('dd_deepl')),
@@ -741,11 +741,11 @@ class DeeplTranslationService implements SingletonInterface, LoggerAwareInterfac
                 ],
                 $this->deeplOptions
             );
-            $this->translator = new Translator($configuration->getApiKey(), $deeplOptions);
-            $this->translatorCacheIdentifier = $cacheIdentifier;
+            $this->deeplClient = new DeepLClient($configuration->getApiKey(), $deeplOptions);
+            $this->deeplClientCacheIdentifier = $cacheIdentifier;
         }
 
-        return $this->translator;
+        return $this->deeplClient;
     }
 
     /**
