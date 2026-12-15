@@ -26,6 +26,7 @@ namespace Dmitryd\DdDeepl\Service;
 ***************************************************************/
 
 use DeepL\AppInfo;
+use DeepL\DeepLClient;
 use DeepL\DeepLException;
 use DeepL\GlossaryEntries;
 use DeepL\GlossaryInfo;
@@ -33,7 +34,6 @@ use DeepL\GlossaryLanguagePair;
 use DeepL\Language;
 use DeepL\LanguageCode;
 use DeepL\TranslateTextOptions;
-use DeepL\Translator;
 use DeepL\TranslatorOptions;
 use DeepL\Usage;
 use Dmitryd\DdDeepl\Configuration\Configuration;
@@ -80,7 +80,7 @@ class DeeplTranslationService implements SingletonInterface
     /** @var \DeepL\Language[] */
     protected array $targetLanguages = [];
 
-    protected ?Translator $translator = null;
+    protected ?DeepLClient $deepLClient = null;
 
     /**
      * Creates the instance of the class.
@@ -109,9 +109,9 @@ class DeeplTranslationService implements SingletonInterface
             );
             $apiKey = $this->configuration->getApiKey();
             if ($apiKey) {
-                $this->translator = new Translator($apiKey, $deeplOptions);
+                $this->deepLClient = new DeepLClient($apiKey, $deeplOptions);
                 if (!$this->isAvailable()) {
-                    $this->translator = null;
+                    $this->deepLClient = null;
                 }
             }
         } else {
@@ -143,10 +143,10 @@ class DeeplTranslationService implements SingletonInterface
 
         if (empty($cachedSourceLanguage) || empty($cachedTargetLanguage)) {
             try {
-                $this->sourceLanguages = $this->translator->getSourceLanguages();
+                $this->sourceLanguages = $this->deepLClient->getSourceLanguages();
                 // Prevent "too many requests": deepl does not like when we call this method one after another at once
                 sleep(1);
-                $this->targetLanguages = $this->translator->getTargetLanguages();
+                $this->targetLanguages = $this->deepLClient->getTargetLanguages();
                 $cache->set('languages', [$this->sourceLanguages, $this->targetLanguages], ['dd_deepl'], 24*3600);
             } catch (\Exception $exception) {
                 $this->logger->error(
@@ -158,7 +158,7 @@ class DeeplTranslationService implements SingletonInterface
                         $exception->getTraceAsString()
                     )
                 );
-                $this->translator = null;
+                $this->deepLClient = null;
             }
         } else {
             $this->sourceLanguages = $cachedSourceLanguage;
@@ -181,7 +181,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function createGlossary(string $name, string $sourceLanguageIsoCode, string $targetLanguageIsoCode, GlossaryEntries $entries): GlossaryInfo
     {
-        return $this->translator->createGlossary($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $entries);
+        return $this->deepLClient->createGlossary($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $entries);
     }
 
     /**
@@ -199,7 +199,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function createGlossaryFromCsv(string $name, string $sourceLanguageIsoCode, string $targetLanguageIsoCode, string $csvContent): GlossaryInfo
     {
-        return $this->translator->createGlossaryFromCsv($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $csvContent);
+        return $this->deepLClient->createGlossaryFromCsv($name, $sourceLanguageIsoCode, $targetLanguageIsoCode, $csvContent);
     }
 
     /**
@@ -213,7 +213,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function deleteGlossary(string $glossaryId)
     {
-        $this->translator->deleteGlossary($glossaryId);
+        $this->deepLClient->deleteGlossary($glossaryId);
     }
 
     /**
@@ -228,7 +228,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function getGlossary(string $glossaryId): GlossaryInfo
     {
-        return $this->translator->getGlossary($glossaryId);
+        return $this->deepLClient->getGlossary($glossaryId);
     }
 
     /**
@@ -243,7 +243,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function getGlossaryEntries(string $glossaryId): array
     {
-        return $this->translator->getGlossaryEntries($glossaryId)->getEntries();
+        return $this->deepLClient->getGlossaryEntries($glossaryId)->getEntries();
     }
 
     /**
@@ -257,7 +257,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function getGlossaryLanguages(): array
     {
-        return $this->translator->getGlossaryLanguages();
+        return $this->deepLClient->getGlossaryLanguages();
     }
 
     /**
@@ -270,7 +270,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function getUsage(): Usage
     {
-        return $this->translator->getUsage();
+        return $this->deepLClient->getUsage();
     }
 
     /**
@@ -284,10 +284,10 @@ class DeeplTranslationService implements SingletonInterface
 
         if ($cachedTestResult === null) {
             $result = null;
-            if ($this->translator) {
+            if ($this->deepLClient) {
                 try {
                     // Best alternative to a ping function
-                    $result = $this->translator->getUsage();
+                    $result = $this->deepLClient->getUsage();
                 } catch (\Exception $exception) {
                     $this->logger->error(
                         sprintf(
@@ -317,7 +317,7 @@ class DeeplTranslationService implements SingletonInterface
      */
     public function listGlossaries(): array
     {
-        return $this->translator->listGlossaries();
+        return $this->deepLClient->listGlossaries();
     }
 
     /**
@@ -472,7 +472,7 @@ class DeeplTranslationService implements SingletonInterface
             }
         }
 
-        return empty($text) ? '' : $this->translator->translateText(
+        return empty($text) ? '' : $this->deepLClient->translateText(
             $text,
             $sourceLanguage,
             $targetLanguage,
