@@ -135,8 +135,6 @@ class DeeplTranslationService implements SingletonInterface
     /**
      * Tries to get the available source and target languages from the server and caches that result, as else there
      * would be an API request on each backend page or list impression
-     *
-     * @return void
      */
     public function getCachedLanguages(): void
     {
@@ -162,8 +160,7 @@ class DeeplTranslationService implements SingletonInterface
                 );
                 $this->translator = null;
             }
-        }
-        else {
+        } else {
             $this->sourceLanguages = $cachedSourceLanguage;
             $this->targetLanguages = $cachedTargetLanguage;
         }
